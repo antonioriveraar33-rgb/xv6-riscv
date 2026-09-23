@@ -20,6 +20,10 @@ main(void)
     for (unsigned long i = 0; i < 100000000UL; i++) {
       dummy += i;
     }
+    if (dummy == 0) {
+      fprintf(2, "Unexpected calculation result\n");
+      exit(1);
+    }
     exit(7);
   }
 

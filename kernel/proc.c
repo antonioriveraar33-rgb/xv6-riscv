@@ -5,7 +5,7 @@
 #include "spinlock.h"
 #include "proc.h"
 #include "defs.h"
-
+#include "pstat.h"
 struct cpu cpus[NCPU];
 
 struct proc proc[NPROC];
@@ -425,6 +425,74 @@ kwait(uint64 addr)
 //  - swtch to start running that process.
 //  - eventually that process transfers control
 //    via swtch back to the scheduler.
+// Wait for a child process to exit, return its pid, exit status, and CPU usage
+int kwait2(uint64 addr, uint64 usage_addr) {
+  struct proc *pp;
+  struct proc *p = myproc();
+  int havekids, pid;
+
+  acquire(&wait_lock);
+
+  for (;;) {
+    havekids = 0;
+
+    for (pp = proc; pp < &proc[NPROC]; pp++) {
+      if (pp->parent != p)
+        continue;
+
+      acquire(&pp->lock);
+      havekids = 1;
+
+      if (pp->state == ZOMBIE) {
+        pid = pp->pid;
+
+        // Copy child exit status to parent space
+        if (addr != 0) {
+          if (copyout(p->pagetable, p->sz, addr, (char *)&pp->xstate, sizeof(pp->xstate)) < 0) {
+            release(&pp->lock);
+            release(&wait_lock);
+            return -1;
+          }
+        }
+
+        // Get and copy CPU stats
+        struct rusage usage;
+        usage.cputime = pp->cputime;
+
+        if (usage_addr != 0) {
+          if (copyout(p->pagetable, p->sz, usage_addr, (char *)&usage, sizeof(usage)) < 0) {
+            release(&pp->lock);
+            release(&wait_lock);
+            return -1;
+          }
+        }
+
+        // Clean up child process
+        pp->parent = 0;
+        freeproc(pp);
+
+        release(&pp->lock);
+        release(&wait_lock);
+
+        return pid;
+      }
+
+      release(&pp->lock);
+    }
+
+    // No children or the parent was killed
+    if (!havekids || killed(p)) {
+      release(&wait_lock);
+      return -1;
+    }
+
+    // Wait for a child to change state
+    sleep_prepare(p);
+    release(&wait_lock);
+    sleep();
+    acquire(&wait_lock);
+  }
+}
 void
 scheduler(void)
 {

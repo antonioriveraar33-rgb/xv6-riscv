@@ -153,7 +153,9 @@ UPROGS=\
         $U/_uptime\
         $U/_time1\
         $U/_matmul\
-        $U/_sleep
+        $U/_sleep\
+        $U/_wait2test\
+        $U/_wait2cputest
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
 

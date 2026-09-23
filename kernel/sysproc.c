@@ -37,6 +37,17 @@ sys_wait(void)
 }
 
 uint64
+sys_wait2(void)
+{
+  uint64 status_addr;
+  uint64 usage_addr;
+
+  argaddr(0, &status_addr);
+  argaddr(1, &usage_addr);
+
+  return kwait2(status_addr, usage_addr);
+}
+uint64
 sys_sbrk(void)
 {
   uint64 addr;

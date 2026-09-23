@@ -2,7 +2,9 @@
 #include "kernel/pstat.h"
 #include "user/user.h"
 
-int main(void) {
+int
+main(void)
+{
   int status = -1;
   struct rusage usage;
 

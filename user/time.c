@@ -2,7 +2,9 @@
 #include "kernel/pstat.h"
 #include "user/user.h"
 
-int main(int argc, char *argv[]) {
+int
+main(int argc, char *argv[])
+{
   if (argc < 2) {
     fprintf(2, "usage: time command [args ...]\n");
     exit(1);
@@ -35,8 +37,8 @@ int main(int argc, char *argv[]) {
   int elapsed = end_time - start_time;
   int percent = (elapsed > 0) ? (usage.cputime * 100 / elapsed) : 0;
 
-  printf("elapsed time: %d ticks, cpu time: %d ticks, %d%% CPU\n",
-         elapsed, usage.cputime, percent);
+  printf("elapsed time: %d ticks, cpu time: %d ticks, %d%% CPU\n", elapsed,
+         usage.cputime, percent);
 
   exit(status);
 }

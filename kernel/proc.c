@@ -426,7 +426,9 @@ kwait(uint64 addr)
 //  - eventually that process transfers control
 //    via swtch back to the scheduler.
 // Wait for a child process to exit, return its pid, exit status, and CPU usage
-int kwait2(uint64 addr, uint64 usage_addr) {
+int
+kwait2(uint64 addr, uint64 usage_addr)
+{
   struct proc *pp;
   struct proc *p = myproc();
   int havekids, pid;
@@ -448,7 +450,8 @@ int kwait2(uint64 addr, uint64 usage_addr) {
 
         // Copy child exit status to parent space
         if (addr != 0) {
-          if (copyout(p->pagetable, p->sz, addr, (char *)&pp->xstate, sizeof(pp->xstate)) < 0) {
+          if (copyout(p->pagetable, p->sz, addr, (char *)&pp->xstate,
+                      sizeof(pp->xstate)) < 0) {
             release(&pp->lock);
             release(&wait_lock);
             return -1;
@@ -460,7 +463,8 @@ int kwait2(uint64 addr, uint64 usage_addr) {
         usage.cputime = pp->cputime;
 
         if (usage_addr != 0) {
-          if (copyout(p->pagetable, p->sz, usage_addr, (char *)&usage, sizeof(usage)) < 0) {
+          if (copyout(p->pagetable, p->sz, usage_addr, (char *)&usage,
+                      sizeof(usage)) < 0) {
             release(&pp->lock);
             release(&wait_lock);
             return -1;

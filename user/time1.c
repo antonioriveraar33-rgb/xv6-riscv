@@ -8,7 +8,7 @@ main(int argc, char *argv[])
   int end_time;
   int pid;
 
-  if(argc < 2){
+  if (argc < 2) {
     fprintf(2, "usage: time1 command [args ...]\n");
     exit(1);
   }
@@ -17,12 +17,12 @@ main(int argc, char *argv[])
 
   pid = fork();
 
-  if(pid < 0){
+  if (pid < 0) {
     fprintf(2, "time1: fork failed\n");
     exit(1);
   }
 
-  if(pid == 0){
+  if (pid == 0) {
     exec(argv[1], &argv[1]);
 
     fprintf(2, "time1: exec %s failed\n", argv[1]);

@@ -125,6 +125,7 @@ found:
   p->pid = allocpid();
   p->state = USED;
   p->cputime = 0;
+  p->priority = 0;
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
     freeproc(p);
@@ -274,6 +275,7 @@ kfork(void)
     return -1;
   }
   np->sz = p->sz;
+  np->priority = p->priority;
 
   // copy saved user registers.
   *(np->trapframe) = *(p->trapframe);
@@ -396,6 +398,7 @@ kwait(uint64 addr)
           }
           pp->parent = 0;
           freeproc(pp);
+          p->priority = 0;
           release(&pp->lock);
           release(&wait_lock);
           return pid;
@@ -799,7 +802,7 @@ kgetprocs(uint64 addr)
       entry->pid = p->pid;
       entry->state = p->state;
       entry->size = p->sz;
-
+      entry->priority = p->priority;
       if (p->parent != 0)
         entry->ppid = p->parent->pid;
       else
@@ -821,4 +824,36 @@ kgetprocs(uint64 addr)
     return -1;
 
   return count;
+}
+
+
+
+// Return the current process priority.
+int
+kgetpriority(void)
+{
+  struct proc *p = myproc();
+  int value;
+
+  acquire(&p->lock);
+  value = p->priority;
+  release(&p->lock);
+
+  return value;
+}
+
+// Set the current process priority.
+int
+ksetpriority(int value)
+{
+  struct proc *p = myproc();
+
+  if (value < 0 || value > 49)
+    return -1;
+
+  acquire(&p->lock);
+  p->priority = value;
+  release(&p->lock);
+
+  return 0;
 }

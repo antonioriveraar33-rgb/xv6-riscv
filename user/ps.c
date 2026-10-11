@@ -36,17 +36,18 @@ main(void)
     exit(1);
   }
 
-  printf("pid state size ppid name\n");
+  printf("pid state size priority ppid name\n");
 
   for (int i = 0; i < count; i++) {
     struct pstat *p = &processes[i];
 
-    printf("%d %s %ld %d %s\n",
-           p->pid,
-           state_name(p->state),
-           p->size,
-           p->ppid,
-           p->name);
+    printf("%d %s %ld %d %d %s\n",
+       p->pid,
+       state_name(p->state),
+       p->size,
+       p->priority,
+       p->ppid,
+       p->name);
   }
 
   exit(0);

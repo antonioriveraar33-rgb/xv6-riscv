@@ -132,3 +132,21 @@ sys_getprocs(void)
 
   return kgetprocs(addr);
 }
+
+
+
+uint64
+sys_getpriority(void)
+{
+  return kgetpriority();
+}
+
+uint64
+sys_setpriority(void)
+{
+  int value;
+
+  argint(0, &value);
+
+  return ksetpriority(value);
+}

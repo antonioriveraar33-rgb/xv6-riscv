@@ -81,7 +81,6 @@ struct trapframe {
 // Per-process state
 struct proc {
   struct spinlock lock;
-
   // p->lock must be held when using these:
   enum procstate state; // Process state
   void *chan;           // If non-zero, sleeping on chan
@@ -89,6 +88,7 @@ struct proc {
   int xstate;           // Exit status to be returned to parent's wait
   int pid;              // Process ID
   uint cputime;         // CPU time used by this process
+  int priority;  // Base process priority (0-49)
   // wait_lock must be held when using this:
   struct proc *parent; // Parent process
 

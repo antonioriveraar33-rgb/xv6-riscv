@@ -771,3 +771,54 @@ procdump(void)
     printk("\n");
   }
 }
+
+
+
+// Implementation
+int
+kgetprocs(uint64 addr)
+{
+  struct proc *p;
+  struct proc *caller = myproc();
+  struct pstat info[NPROC];
+  int count = 0;
+
+  if (addr == 0)
+    return -1;
+
+  acquire(&wait_lock);
+
+  for (p = proc; p < &proc[NPROC]; p++) {
+    acquire(&p->lock);
+
+    if (p->state != UNUSED) {
+      struct pstat *entry = &info[count];
+
+      memset(entry, 0, sizeof(*entry));
+
+      entry->pid = p->pid;
+      entry->state = p->state;
+      entry->size = p->sz;
+
+      if (p->parent != 0)
+        entry->ppid = p->parent->pid;
+      else
+        entry->ppid = 0;
+
+      safestrcpy(entry->name, p->name, sizeof(entry->name));
+
+      count++;
+    }
+
+    release(&p->lock);
+  }
+
+  release(&wait_lock);
+
+  // Copy the snapshot after releasing process locks.
+  if (copyout(caller->pagetable, caller->sz, addr,
+              (char *)info, count * sizeof(struct pstat)) < 0)
+    return -1;
+
+  return count;
+}

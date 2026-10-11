@@ -2,9 +2,18 @@
 #define _PSTAT_H_
 
 #include "types.h"
+#include "procstate.h"
 
 struct rusage {
   uint cputime;
+};
+
+struct pstat {
+  int pid;
+  enum procstate state;
+  uint64 size;
+  int ppid;
+  char name[16];
 };
 
 #endif

@@ -36,15 +36,22 @@ main(void)
     exit(1);
   }
 
-  printf("pid state size priority ppid name\n");
+uint now = uptime();
+
+  printf("pid state size age priority ppid name\n");
 
   for (int i = 0; i < count; i++) {
     struct pstat *p = &processes[i];
+uint age = 0;
 
-    printf("%d %s %ld %d %d %s\n",
+if (p->state == RUNNABLE)
+  age = now - p->readytime;
+
+    printf("%d %s %ld %d %d %d %s\n",
        p->pid,
        state_name(p->state),
        p->size,
+       age,
        p->priority,
        p->ppid,
        p->name);

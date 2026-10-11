@@ -6,6 +6,7 @@
 #include "proc.h"
 #include "defs.h"
 #include "pstat.h"
+extern uint ticks;
 struct cpu cpus[NCPU];
 
 struct proc proc[NPROC];
@@ -102,6 +103,15 @@ allocpid()
   return pid;
 }
 
+// Mark a process as RUNNABLE and record when it enters the ready queue.
+// The caller must hold p->lock.
+static void
+make_runnable(struct proc *p)
+{
+  p->readytime = __atomic_load_n(&ticks, __ATOMIC_RELAXED);
+  p->state = RUNNABLE;
+}
+
 // Look in the process table for an UNUSED proc.
 // If found, initialize state required to run in the kernel,
 // and return with p->lock held.
@@ -126,6 +136,7 @@ found:
   p->state = USED;
   p->cputime = 0;
   p->priority = 0;
+  p->readytime = 0;
   // Allocate a trapframe page.
   if ((p->trapframe = (struct trapframe *)kalloc()) == 0) {
     freeproc(p);
@@ -168,6 +179,8 @@ freeproc(struct proc *p)
   p->chan = 0;
   p->killed = 0;
   p->xstate = 0;
+  p->priority = 0;
+  p->readytime = 0;
   p->state = UNUSED;
 }
 
@@ -226,7 +239,7 @@ userinit(void)
 
   p->cwd = namei("/");
 
-  p->state = RUNNABLE;
+  make_runnable(p);
 
   release(&p->lock);
 }
@@ -300,7 +313,7 @@ kfork(void)
   release(&wait_lock);
 
   acquire(&np->lock);
-  np->state = RUNNABLE;
+  make_runnable(np);
   release(&np->lock);
 
   return pid;
@@ -398,7 +411,6 @@ kwait(uint64 addr)
           }
           pp->parent = 0;
           freeproc(pp);
-          p->priority = 0;
           release(&pp->lock);
           release(&wait_lock);
           return pid;
@@ -577,7 +589,7 @@ yield(void)
 {
   struct proc *p = myproc();
   acquire(&p->lock);
-  p->state = RUNNABLE;
+  make_runnable(p);
   sched();
   release(&p->lock);
 }
@@ -663,7 +675,7 @@ wakeup(void *chan)
       // If this waiting process has gotten so far as to actually
       // go to sleep, also set it back to RUNNING.
       if (p->state == SLEEPING) {
-        p->state = RUNNABLE;
+        make_runnable(p);
       }
     }
     release(&p->lock);
@@ -680,19 +692,25 @@ kkill(int pid)
 
   for (p = proc; p < &proc[NPROC]; p++) {
     acquire(&p->lock);
+
     if (p->pid == pid) {
       p->killed = 1;
+
       if (p->state == SLEEPING) {
         // Wake process from sleep().
-        p->state = RUNNABLE;
+        make_runnable(p);
       }
+
       release(&p->lock);
       return 0;
     }
+
     release(&p->lock);
   }
+
   return -1;
 }
+
 
 void
 setkilled(struct proc *p)
@@ -803,6 +821,7 @@ kgetprocs(uint64 addr)
       entry->state = p->state;
       entry->size = p->sz;
       entry->priority = p->priority;
+      entry->readytime = p->readytime;
       if (p->parent != 0)
         entry->ppid = p->parent->pid;
       else

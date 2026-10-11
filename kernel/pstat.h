@@ -15,6 +15,7 @@ struct pstat {
   int ppid;
   char name[16];
   int priority;
+  uint readytime;
 };
 
 #endif

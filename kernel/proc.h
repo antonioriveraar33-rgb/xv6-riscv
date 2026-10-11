@@ -89,6 +89,7 @@ struct proc {
   int pid;              // Process ID
   uint cputime;         // CPU time used by this process
   int priority;  // Base process priority (0-49)
+  uint readytime;  // Tick when the process became RUNNABLE.
   // wait_lock must be held when using this:
   struct proc *parent; // Parent process
 

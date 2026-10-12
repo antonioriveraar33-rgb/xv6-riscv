@@ -52,7 +52,10 @@ worker(int priority, int startfd, int readyfd)
       result += i % 7;
     }
   }
-
+  if (result == 0) {
+    printf("Unexpected calculation result\n");
+    exit(1);
+  }
   printf("END priority %d at tick %d\n", priority, uptime());
 
   exit(0);

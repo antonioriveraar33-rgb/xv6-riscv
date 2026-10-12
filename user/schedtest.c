@@ -35,7 +35,10 @@ worker(int priority, int startfd, int readyfd)
   // CPU-bound work.
   for (unsigned long i = 0; i < WORK; i++)
     result += i % 7;
-
+  if (result == 0) {
+    printf("Unexpected calculation result\n");
+    exit(1);
+  }
   printf("END: priority %d at tick %d\n", priority, uptime());
 
   exit(0);

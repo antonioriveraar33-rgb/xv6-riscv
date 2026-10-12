@@ -3,7 +3,7 @@
 #include "user/user.h"
 
 #define HIGH_PRIORITY 40
-#define LOW_PRIORITY 0
+#define LOW_PRIORITY  0
 #define HIGH_DURATION 80
 
 static void
@@ -36,8 +36,7 @@ worker(int priority, int startfd, int readyfd)
 
   uint start = uptime();
 
-  printf("START priority %d at tick %d\n",
-         priority, start);
+  printf("START priority %d at tick %d\n", priority, start);
 
   if (priority == HIGH_PRIORITY) {
 
@@ -54,8 +53,7 @@ worker(int priority, int startfd, int readyfd)
     }
   }
 
-  printf("END priority %d at tick %d\n",
-         priority, uptime());
+  printf("END priority %d at tick %d\n", priority, uptime());
 
   exit(0);
 }
@@ -70,9 +68,7 @@ main(void)
   int lowpid, highpid;
   char signal;
 
-  if (pipe(lowpipe) < 0 ||
-      pipe(highpipe) < 0 ||
-      pipe(readypipe) < 0) {
+  if (pipe(lowpipe) < 0 || pipe(highpipe) < 0 || pipe(readypipe) < 0) {
     printf("pipe creation failed\n");
     exit(1);
   }

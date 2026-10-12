@@ -122,7 +122,6 @@ sys_uptime(void)
   return xticks;
 }
 
-
 uint64
 sys_getprocs(void)
 {
@@ -132,8 +131,6 @@ sys_getprocs(void)
 
   return kgetprocs(addr);
 }
-
-
 
 uint64
 sys_getpriority(void)

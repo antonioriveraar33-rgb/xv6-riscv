@@ -30,15 +30,13 @@ worker(int priority, int startfd, int readyfd)
 
   close(startfd);
 
-  printf("START: priority %d at tick %d\n",
-         priority, uptime());
+  printf("START: priority %d at tick %d\n", priority, uptime());
 
   // CPU-bound work.
   for (unsigned long i = 0; i < WORK; i++)
     result += i % 7;
 
-  printf("END: priority %d at tick %d\n",
-         priority, uptime());
+  printf("END: priority %d at tick %d\n", priority, uptime());
 
   exit(0);
 }
@@ -52,9 +50,7 @@ main(void)
   int lowpid, highpid;
   char signal;
 
-  if (pipe(lowpipe) < 0 ||
-      pipe(highpipe) < 0 ||
-      pipe(readypipe) < 0) {
+  if (pipe(lowpipe) < 0 || pipe(highpipe) < 0 || pipe(readypipe) < 0) {
     printf("Pipe creation failed\n");
     exit(1);
   }
@@ -127,4 +123,3 @@ main(void)
 
   exit(0);
 }
-

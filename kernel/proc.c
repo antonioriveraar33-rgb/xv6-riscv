@@ -513,8 +513,6 @@ kwait2(uint64 addr, uint64 usage_addr)
   }
 }
 
-
-
 // Switch to scheduler.  Must hold only p->lock
 // and have changed proc->state. Saves and restores
 // intena because intena is a property of this
@@ -579,7 +577,6 @@ scheduler(void)
 
       acquire(&p->lock);
 
-      
       if (p->state == RUNNABLE) {
 
         int effective_priority = p->priority;
@@ -601,7 +598,6 @@ scheduler(void)
           best_index = index;
         }
       }
-
 
       release(&p->lock);
     }
@@ -638,7 +634,6 @@ scheduler(void)
   }
 }
 
-
 //
 // Switch to scheduler. Must hold only p->lock
 // and have changed proc->state. Saves and restores
@@ -667,7 +662,6 @@ sched(void)
   swtch(&p->context, &mycpu()->context);
   mycpu()->intena = intena;
 }
-
 
 // Give up the CPU for one scheduling round.
 void
@@ -797,7 +791,6 @@ kkill(int pid)
   return -1;
 }
 
-
 void
 setkilled(struct proc *p)
 {
@@ -879,8 +872,6 @@ procdump(void)
   }
 }
 
-
-
 // Implementation
 int
 kgetprocs(uint64 addr)
@@ -924,14 +915,12 @@ kgetprocs(uint64 addr)
   release(&wait_lock);
 
   // Copy the snapshot after releasing process locks.
-  if (copyout(caller->pagetable, caller->sz, addr,
-              (char *)info, count * sizeof(struct pstat)) < 0)
+  if (copyout(caller->pagetable, caller->sz, addr, (char *)info,
+              count * sizeof(struct pstat)) < 0)
     return -1;
 
   return count;
 }
-
-
 
 // Return the current process priority.
 int

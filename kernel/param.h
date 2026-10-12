@@ -20,3 +20,5 @@
 // Priority limits.
 #define MAXPRIORITY 49
 #define MAXEFFPRIORITY 99
+// PA2 Task 5: Enable or disable priority aging.
+#define ENABLE_AGING 1

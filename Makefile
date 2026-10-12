@@ -160,7 +160,8 @@ UPROGS=\
         $U/_ps\
         $U/_prioritytest\
 	$U/_pexec\
-	$U/_schedtest
+	$U/_schedtest\
+        $U/_agingtest
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
 

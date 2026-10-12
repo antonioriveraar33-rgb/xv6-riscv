@@ -579,13 +579,29 @@ scheduler(void)
 
       acquire(&p->lock);
 
+      
       if (p->state == RUNNABLE) {
-        if (p->priority > best_priority) {
-          best_priority = p->priority;
+
+        int effective_priority = p->priority;
+
+#if ENABLE_AGING
+        uint now = __atomic_load_n(&ticks, __ATOMIC_RELAXED);
+        uint waiting_time = now - p->readytime;
+
+        // Increase effective priority as the process waits.
+        if (waiting_time >= (uint)(MAXEFFPRIORITY - effective_priority))
+          effective_priority = MAXEFFPRIORITY;
+        else
+          effective_priority += waiting_time;
+#endif
+
+        if (effective_priority > best_priority) {
+          best_priority = effective_priority;
           best = p;
           best_index = index;
         }
       }
+
 
       release(&p->lock);
     }

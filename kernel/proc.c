@@ -512,49 +512,8 @@ kwait2(uint64 addr, uint64 usage_addr)
     acquire(&wait_lock);
   }
 }
-void
-scheduler(void)
-{
-  struct proc *p;
-  struct cpu *c = mycpu();
 
-  c->proc = 0;
-  for (;;) {
-    // The most recent process to run may have had interrupts
-    // turned off; enable them to avoid a deadlock if all
-    // processes are waiting. Then turn them back off
-    // to avoid a possible race between an interrupt
-    // and wfi.
-    intr_on();
-    intr_off();
 
-    int found = 0;
-    for (p = proc; p < &proc[NPROC]; p++) {
-      acquire(&p->lock);
-      if (p->state == RUNNABLE) {
-        // Switch to chosen process.  It is the process's job
-        // to release its lock and then reacquire it
-        // before jumping back to us.
-        p->state = RUNNING;
-        c->proc = p;
-        swtch(&c->context, &p->context);
-
-        // Don't re-enable interrupts on release.
-        mycpu()->intena = 0;
-
-        // Process is done running for now.
-        // It should have changed its p->state before coming back.
-        c->proc = 0;
-        found = 1;
-      }
-      release(&p->lock);
-    }
-    if (found == 0) {
-      // nothing to run; stop running on this core until an interrupt.
-      asm volatile("wfi");
-    }
-  }
-}
 
 // Switch to scheduler.  Must hold only p->lock
 // and have changed proc->state. Saves and restores
@@ -563,6 +522,116 @@ scheduler(void)
 // be proc->intena and proc->noff, but that would
 // break in the few places where a lock is held but
 // there's no process.
+
+void
+scheduler(void)
+{
+  struct proc *p;
+  struct cpu *c = mycpu();
+
+#if SCHED_POLICY == SCHED_PRIORITY
+  // Remember the last selected process to rotate priority ties.
+  int last = -1;
+#endif
+
+  c->proc = 0;
+
+  for (;;) {
+    // Enable interrupts briefly, then disable them before selection.
+    intr_on();
+    intr_off();
+
+    int found = 0;
+
+#if SCHED_POLICY == SCHED_RR
+
+    // Original Round Robin scheduler.
+    for (p = proc; p < &proc[NPROC]; p++) {
+      acquire(&p->lock);
+
+      if (p->state == RUNNABLE) {
+        p->state = RUNNING;
+        c->proc = p;
+
+        swtch(&c->context, &p->context);
+
+        // Do not re-enable interrupts on release.
+        mycpu()->intena = 0;
+        c->proc = 0;
+        found = 1;
+      }
+
+      release(&p->lock);
+    }
+
+#elif SCHED_POLICY == SCHED_PRIORITY
+
+    struct proc *best = 0;
+    int best_priority = -1;
+    int best_index = -1;
+
+    // Search all RUNNABLE processes.
+    // Start after the previous winner to rotate ties.
+    for (int step = 1; step <= NPROC; step++) {
+      int index = (last + step) % NPROC;
+
+      p = &proc[index];
+
+      acquire(&p->lock);
+
+      if (p->state == RUNNABLE) {
+        if (p->priority > best_priority) {
+          best_priority = p->priority;
+          best = p;
+          best_index = index;
+        }
+      }
+
+      release(&p->lock);
+    }
+
+    // Run the highest-priority process found.
+    if (best != 0) {
+      acquire(&best->lock);
+
+      if (best->state == RUNNABLE) {
+        best->state = RUNNING;
+        c->proc = best;
+
+        last = best_index;
+
+        swtch(&c->context, &best->context);
+
+        // Preserve the interrupt behavior of the original scheduler.
+        mycpu()->intena = 0;
+        c->proc = 0;
+        found = 1;
+      }
+
+      release(&best->lock);
+    }
+
+#else
+#error "Invalid scheduling policy"
+#endif
+
+    if (found == 0) {
+      // Nothing runnable: wait until an interrupt occurs.
+      asm volatile("wfi");
+    }
+  }
+}
+
+
+//
+// Switch to scheduler. Must hold only p->lock
+// and have changed proc->state. Saves and restores
+// intena because intena is a property of this
+// kernel thread, not this CPU. It should
+// be proc->intena and proc->noff, but that would
+// break in the few places where a lock is held but
+// there's no process.
+//
 void
 sched(void)
 {
@@ -582,6 +651,7 @@ sched(void)
   swtch(&p->context, &mycpu()->context);
   mycpu()->intena = intena;
 }
+
 
 // Give up the CPU for one scheduling round.
 void

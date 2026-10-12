@@ -158,7 +158,9 @@ UPROGS=\
         $U/_wait2cputest\
         $U/_time\
         $U/_ps\
-        $U/_prioritytest
+        $U/_prioritytest\
+	$U/_pexec\
+	$U/_schedtest
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
 

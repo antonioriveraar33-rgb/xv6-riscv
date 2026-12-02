@@ -161,6 +161,8 @@ UPROGS=\
         $U/_prioritytest\
 	$U/_pexec\
 	$U/_schedtest\
+        $U/_fstest\
+        $U/_mv\
         $U/_agingtest
 fs.img: mkfs/mkfs README $(UPROGS)
 	mkfs/mkfs fs.img README $(UPROGS)
@@ -182,7 +184,8 @@ QEMUGDB = $(shell if $(QEMU) -help | grep -q '^-gdb'; \
 	then echo "-gdb tcp::$(GDBPORT)"; \
 	else echo "-s -p $(GDBPORT)"; fi)
 ifndef CPUS
-CPUS := 1
+
+CPUS := 3  
 endif
 
 QEMUOPTS = -machine virt -bios none -kernel $K/kernel -m 128M -smp $(CPUS) -nographic

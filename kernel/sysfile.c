@@ -16,6 +16,14 @@
 #include "file.h"
 #include "fcntl.h"
 
+// Serialize rename operations that modify directory ancestry.
+static struct sleeplock rename_lock;
+
+void
+renameinit(void)
+{
+  initsleeplock(&rename_lock, "rename");
+}
 // Fetch the nth word-sized system call argument as a file descriptor
 // and return both the descriptor and the corresponding struct file.
 static int
@@ -383,6 +391,7 @@ sys_open(void)
   f->ip = ip;
   f->readable = !(omode & O_WRONLY);
   f->writable = (omode & O_WRONLY) || (omode & O_RDWR);
+  f->append = (omode & O_APPEND) != 0;
 
   if ((omode & O_TRUNC) && ip->type == T_FILE) {
     itrunc(ip);
@@ -527,4 +536,302 @@ sys_pipe(void)
     return -1;
   }
   return 0;
+}
+
+
+//
+// PA5 - Atomic rename (initial same-directory file version)
+//
+
+//
+// Return 1 if ancestor is an ancestor of node (or node itself).
+// Return 0 if it is not.
+// Return -1 if the directory chain is invalid.
+//
+static int
+rename_is_ancestor(struct inode *ancestor, struct inode *node)
+{
+  struct inode *cur, *next;
+  int depth;
+
+  cur = idup(node);
+
+  for(depth = 0; depth < MAXPATH; depth++) {
+    ilock(cur);
+
+    if(cur->type != T_DIR || cur->nlink == 0) {
+      iunlockput(cur);
+      return -1;
+    }
+
+    if(cur->dev == ancestor->dev &&
+       cur->inum == ancestor->inum) {
+      iunlockput(cur);
+      return 1;
+    }
+
+    if(cur->dev == ROOTDEV && cur->inum == ROOTINO) {
+      iunlockput(cur);
+      return 0;
+    }
+
+    next = dirlookup(cur, "..", 0);
+    iunlockput(cur);
+
+    if(next == 0)
+      return -1;
+
+    cur = next;
+  }
+
+  iput(cur);
+  return -1;
+}
+
+
+//
+// PA5 - Rename files and directories.
+//
+uint64
+sys_rename(void)
+{
+  char old[MAXPATH], new[MAXPATH];
+  char oname[DIRSIZ], nname[DIRSIZ];
+  struct inode *dp = 0, *ndp = 0;
+  struct inode *ip = 0, *tp = 0, *check = 0;
+  struct dirent de;
+  uint ooff = 0, noff = 0;
+  int result = -1;
+  int order = 0;
+  int a, b;
+  int iplocked = 0, tplocked = 0;
+  int parentslocked = 0;
+
+  if(argstr(0, old, MAXPATH) < 0 ||
+     argstr(1, new, MAXPATH) < 0)
+    return -1;
+
+  // Only one rename can change directory ancestry at a time.
+  acquiresleep(&rename_lock);
+  begin_op();
+
+  dp = nameiparent(old, oname);
+  ndp = nameiparent(new, nname);
+
+  if(dp == 0 || ndp == 0)
+    goto done;
+
+  if(dp->dev != ndp->dev)
+    goto done;
+
+  if(namecmp(oname, ".") == 0 ||
+     namecmp(oname, "..") == 0 ||
+     namecmp(nname, ".") == 0 ||
+     namecmp(nname, "..") == 0)
+    goto done;
+
+  // Pin the source inode before checking ancestry.
+  ip = namei(old);
+  if(ip == 0)
+    goto done;
+
+  ilock(ip);
+  int isdir = (ip->type == T_DIR);
+  iunlock(ip);
+
+  if(isdir) {
+    // Moving a directory into itself or its subtree
+    // would create a filesystem cycle.
+    a = rename_is_ancestor(ip, ndp);
+    if(a != 0)
+      goto done;
+  }
+    // Check whether an existing destination is an ancestor
+  // before acquiring the parent directory locks.
+  struct inode *pretarget = namei(new);
+  if(pretarget != 0) {
+    ilock(pretarget);
+    int target_is_dir = (pretarget->type == T_DIR);
+    iunlock(pretarget);
+
+    if(target_is_dir) {
+      a = rename_is_ancestor(pretarget, dp);
+      if(a != 0) {
+        iput(pretarget);
+        goto done;
+      }
+    }
+    iput(pretarget);
+  }
+  // Determine a consistent parent locking order.
+  if(dp == ndp) {
+    order = 0;
+  } else {
+    a = rename_is_ancestor(dp, ndp);
+    b = rename_is_ancestor(ndp, dp);
+
+    if(a < 0 || b < 0)
+      goto done;
+
+    if(a == 1)
+      order = 1;       // dp is ancestor: dp first
+    else if(b == 1)
+      order = 2;       // ndp is ancestor: ndp first
+    else if(dp->inum < ndp->inum)
+      order = 1;
+    else
+      order = 2;
+  }
+
+  if(order == 0) {
+    ilock(dp);
+  } else if(order == 1) {
+    ilock(dp);
+    ilock(ndp);
+  } else {
+    ilock(ndp);
+    ilock(dp);
+  }
+  parentslocked = 1;
+
+  if(dp->type != T_DIR || ndp->type != T_DIR ||
+     dp->nlink == 0 || ndp->nlink == 0)
+    goto unlock_parents;
+
+  // Revalidate source after acquiring parent locks.
+  check = dirlookup(dp, oname, &ooff);
+  if(check == 0)
+    goto unlock_parents;
+
+  if(check->dev != ip->dev || check->inum != ip->inum) {
+    iput(check);
+    check = 0;
+    goto unlock_parents;
+  }
+
+  iput(check);
+  check = 0;
+
+  tp = dirlookup(ndp, nname, &noff);
+
+  if(tp == ip) {
+    result = 0;
+    goto unlock_parents;
+  }
+
+  // Avoid locking a parent again as a child.
+  if(ip == dp || ip == ndp ||
+     tp == dp || tp == ndp)
+    goto unlock_parents;
+
+
+  ilock(ip);
+  iplocked = 1;
+
+  if(ip->nlink == 0)
+    goto unlock_parents;
+
+  if(tp != 0) {
+    ilock(tp);
+    tplocked = 1;
+
+    // Source and destination must have compatible types.
+    if((ip->type == T_DIR) != (tp->type == T_DIR))
+      goto unlock_parents;
+
+    if(ip->type == T_DIR && !isdirempty(tp))
+      goto unlock_parents;
+
+    if(tp->nlink < 1)
+      goto unlock_parents;
+  }
+
+  // Check parent link-count capacity before writing.
+  if(ip->type == T_DIR && dp != ndp &&
+     tp == 0 && ndp->nlink >= NLINK_MAX)
+    goto unlock_parents;
+
+  // Install destination entry.
+  if(tp == 0) {
+    if(dirlink(ndp, nname, ip->inum) < 0)
+      goto unlock_parents;
+  } else {
+    memset(&de, 0, sizeof(de));
+    de.inum = ip->inum;
+    strncpy(de.name, nname, DIRSIZ);
+
+    if(writei(ndp, 0, (uint64)&de,
+              noff, sizeof(de)) != sizeof(de))
+      panic("rename: target write");
+
+    tp->nlink--;
+    iupdate(tp);
+  }
+
+  // Update ".." for a directory moved to another parent.
+  if(ip->type == T_DIR && dp != ndp) {
+    memset(&de, 0, sizeof(de));
+    de.inum = ndp->inum;
+    strncpy(de.name, "..", DIRSIZ);
+
+    if(writei(ip, 0, (uint64)&de,
+              sizeof(de), sizeof(de)) != sizeof(de))
+      panic("rename: dotdot write");
+
+    dp->nlink--;
+    iupdate(dp);
+
+    ndp->nlink++;
+    iupdate(ndp);
+  }
+
+  // Replacing an existing directory removes its
+  // ".." contribution from the destination parent.
+  if(tp != 0 && tp->type == T_DIR) {
+    ndp->nlink--;
+    iupdate(ndp);
+  }
+
+  // Remove original entry.
+  memset(&de, 0, sizeof(de));
+
+  if(writei(dp, 0, (uint64)&de,
+            ooff, sizeof(de)) != sizeof(de))
+    panic("rename: source write");
+
+  result = 0;
+
+unlock_parents:
+  if(tplocked)
+    iunlock(tp);
+  if(iplocked)
+    iunlock(ip);
+
+  if(parentslocked) {
+    if(order == 0) {
+      iunlock(dp);
+    } else if(order == 1) {
+      iunlock(ndp);
+      iunlock(dp);
+    } else {
+      iunlock(dp);
+      iunlock(ndp);
+    }
+  }
+
+done:
+  if(check)
+    iput(check);
+  if(tp)
+    iput(tp);
+  if(ip)
+    iput(ip);
+  if(ndp)
+    iput(ndp);
+  if(dp)
+    iput(dp);
+
+  end_op();
+  releasesleep(&rename_lock);
+  return result;
 }

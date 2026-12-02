@@ -14,13 +14,13 @@
 static int failures;
 static char *curtest;
 
-#define CHECK(cond)                                                    \
-  do {                                                                 \
-    if (!(cond)) {                                                     \
-      printf("  FAIL %s: line %d: %s\n", curtest, __LINE__, #cond);    \
-      failures++;                                                      \
-      return;                                                          \
-    }                                                                  \
+#define CHECK(cond)                                                            \
+  do {                                                                         \
+    if (!(cond)) {                                                             \
+      printf("  FAIL %s: line %d: %s\n", curtest, __LINE__, #cond);            \
+      failures++;                                                              \
+      return;                                                                  \
+    }                                                                          \
   } while (0)
 
 static int
@@ -161,7 +161,7 @@ append_shared(void)
   unlink("fst_l");
 }
 
-#define NREC 200
+#define NREC  200
 #define RECSZ 16
 
 static void
@@ -273,7 +273,8 @@ rename_crossdir(void)
   CHECK(rename("fst_d1/f", "fst_d2/g") == 0);
   CHECK(open("fst_d1/f", O_RDONLY) < 0);
   CHECK(readall("fst_d2/g", buf, sizeof(buf)) == 4);
-  CHECK(nlink("fst_d1") == 1 && nlink("fst_d2") == 1); // files don't change dir links
+  CHECK(nlink("fst_d1") == 1 &&
+        nlink("fst_d2") == 1);  // files don't change dir links
   CHECK(unlink("fst_d1") == 0); // fst_d1 is empty again
   CHECK(unlink("fst_d2/g") == 0 && unlink("fst_d2") == 0);
 }
@@ -310,7 +311,8 @@ rename_dir(void)
 static void
 rename_cycle(void)
 {
-  CHECK(mkdir("fst_c") == 0 && mkdir("fst_c/x") == 0 && mkdir("fst_c/x/y") == 0);
+  CHECK(mkdir("fst_c") == 0 && mkdir("fst_c/x") == 0 &&
+        mkdir("fst_c/x/y") == 0);
   CHECK(rename("fst_c", "fst_c/x/y/z") == -1); // into own subtree
   CHECK(rename("fst_c", "fst_c/z") == -1);
   CHECK(rename("fst_c/x", "fst_c/x/y/x") == -1);
@@ -325,7 +327,8 @@ rename_cycle(void)
   CHECK(rename("fst_c/x/f", "fst_c/x") == -1);
   CHECK(rename("fst_c/x/f", "fst_c") == -1);
   CHECK(unlink("fst_c/x/f") == 0);
-  CHECK(unlink("fst_c/y") == 0 && unlink("fst_c/x") == 0 && unlink("fst_c") == 0);
+  CHECK(unlink("fst_c/y") == 0 && unlink("fst_c/x") == 0 &&
+        unlink("fst_c") == 0);
 }
 
 static void
@@ -344,7 +347,8 @@ rename_types(void)
   CHECK(nlink("fst_t2") == 2);
   CHECK(open("fst_t1", O_RDONLY) < 0);
   CHECK(unlink("fst_t2/in") == 0 && unlink("fst_t2") == 0);
-  CHECK(unlink("fst_t3/f") == 0 && unlink("fst_t3") == 0 && unlink("fst_tf") == 0);
+  CHECK(unlink("fst_t3/f") == 0 && unlink("fst_t3") == 0 &&
+        unlink("fst_tf") == 0);
 }
 
 static void
@@ -359,10 +363,12 @@ rename_concurrent(void)
     if ((pids[c] = fork()) == 0) {
       for (int i = 0; i < 100; i++) {
         if (c == 0) {
-          if (rename("fst_x/a", "fst_y/a") != 0 || rename("fst_y/a", "fst_x/a") != 0)
+          if (rename("fst_x/a", "fst_y/a") != 0 ||
+              rename("fst_y/a", "fst_x/a") != 0)
             exit(1);
         } else if (c == 1) {
-          if (rename("fst_y/b", "fst_x/b") != 0 || rename("fst_x/b", "fst_y/b") != 0)
+          if (rename("fst_y/b", "fst_x/b") != 0 ||
+              rename("fst_x/b", "fst_y/b") != 0)
             exit(1);
         } else {
           // try to move x into y and y into x: these race with the
